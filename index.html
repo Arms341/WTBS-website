@@ -1276,7 +1276,7 @@
         .software-card a.software-link { margin-top: 1.25rem; display: inline-block; color: #fff; background: #ff0000; padding: .7rem 1.1rem; border-radius: 8px; text-decoration: none; font-weight: 700; text-align: center; }
         .software-card.highlight { border-color: #ff0000; box-shadow: 0 0 0 1px #ff0000 inset; }
         .file-label { display: block; font-size: .85rem; margin: .2rem 0 .35rem; opacity: .9; }
-        .human-check:not(:empty) { margin: 0 0 1rem; min-height: 65px; }
+        .human-check:not(:empty) { margin: 0 0 1rem; }
         .simple-form-group input[type=file], .form-group input[type=file] { padding: .45rem; font-size: .85rem; }
         .hp-field { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
         .lead-result { margin-top: .8rem; padding: .8rem; border-radius: 8px; font-size: .92rem; line-height: 1.5; display: none; }
@@ -1821,8 +1821,9 @@
             let id = null, token = '';
             humanReady.then(() => {
                 if (!humanKey || !window.turnstile) return;
+                box.style.zoom = Math.min(1, form.clientWidth / 302);   // the box needs 300px; shrink it to fit narrow forms
                 id = window.turnstile.render(box, {
-                    sitekey: humanKey, theme: 'light', size: form.clientWidth < 300 ? 'compact' : 'flexible',   // the wide box needs 300px
+                    sitekey: humanKey, theme: 'light', size: 'flexible',
                     callback: (t) => { token = t; }, 'expired-callback': () => { token = ''; }, 'error-callback': () => { token = ''; }
                 });
             });
