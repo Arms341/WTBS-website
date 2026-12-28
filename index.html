@@ -1862,6 +1862,7 @@
                 let sent = false;
                 try {
                     const token = await human.get();
+                    if (token) body.set('website', '');   // passed the human check: a browser that auto-filled the hidden trap field must not lose the lead
                     sent = true;
                     const r = await fetch(LEAD_URL + (token ? '?human=' + encodeURIComponent(token) : ''), { method: 'POST', body: body });
                     const j = await r.json().catch(() => ({}));
