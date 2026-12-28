@@ -1822,7 +1822,7 @@
             humanReady.then(() => {
                 if (!humanKey || !window.turnstile) return;
                 id = window.turnstile.render(box, {
-                    sitekey: humanKey, theme: 'light', size: 'flexible',
+                    sitekey: humanKey, theme: 'light', size: form.clientWidth < 300 ? 'compact' : 'flexible',   // the wide box needs 300px
                     callback: (t) => { token = t; }, 'expired-callback': () => { token = ''; }, 'error-callback': () => { token = ''; }
                 });
             });
