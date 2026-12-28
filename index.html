@@ -1276,6 +1276,7 @@
         .software-card a.software-link { margin-top: 1.25rem; display: inline-block; color: #fff; background: #ff0000; padding: .7rem 1.1rem; border-radius: 8px; text-decoration: none; font-weight: 700; text-align: center; }
         .software-card.highlight { border-color: #ff0000; box-shadow: 0 0 0 1px #ff0000 inset; }
         .file-label { display: block; font-size: .85rem; margin: .2rem 0 .35rem; opacity: .9; }
+        .human-check:not(:empty) { margin: 0 0 1rem; min-height: 65px; }
         .simple-form-group input[type=file], .form-group input[type=file] { padding: .45rem; font-size: .85rem; }
         .hp-field { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
         .lead-result { margin-top: .8rem; padding: .8rem; border-radius: 8px; font-size: .92rem; line-height: 1.5; display: none; }
@@ -1336,6 +1337,7 @@
                         <input type="file" name="statement" accept="image/*,application/pdf" multiple>
                     </div>
                     <div class="hp-field" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
+                    <div class="human-check"></div>
                     <button type="submit" class="simple-btn-submit">Get My Free Analysis</button>
                     <div class="lead-result" role="status"></div>
                     <p class="simple-form-privacy">We respect your privacy. Your statement is used only for your analysis.</p>
@@ -1759,6 +1761,7 @@
                         <input type="file" name="statement" accept="image/*,application/pdf" multiple style="width:100%;">
                     </div>
                     <div class="hp-field" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
+                    <div class="human-check"></div>
                     <button type="submit" class="btn-submit" style="background: #ff0000 !important;">Send Information Request</button>
                     <div class="lead-result" role="status" style="color:#333;"></div>
                 </form>
@@ -1796,9 +1799,50 @@
         const LEAD_URL = 'https://api.mytruckspot.food/public/wtbs_lead';
         const money = (v) => v == null ? null : '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+        // 2026-12-28 "I'm human" check (Cloudflare Turnstile). The server says whether it is on and gives the public key,
+        // so nothing shows, and the forms work as before, until the keys are set in Render.
+        let humanKey = null;
+        const humanReady = (async function() {
+            try {
+                const r = await fetch('https://api.mytruckspot.food/auth/signup_config');
+                humanKey = (await r.json()).human_check_key || null;
+            } catch (err) { return; }
+            if (!humanKey) return;
+            await new Promise((done) => {
+                const s = document.createElement('script');
+                s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+                s.async = true; s.onload = done; s.onerror = done;
+                document.head.appendChild(s);
+            });
+        })();
+
+        function hookHumanCheck(form) {
+            const box = form.querySelector('.human-check');
+            let id = null, token = '';
+            humanReady.then(() => {
+                if (!humanKey || !window.turnstile) return;
+                id = window.turnstile.render(box, {
+                    sitekey: humanKey, theme: 'light', size: 'flexible',
+                    callback: (t) => { token = t; }, 'expired-callback': () => { token = ''; }, 'error-callback': () => { token = ''; }
+                });
+            });
+            return {
+                get: async function() {
+                    await humanReady;
+                    if (!humanKey) return '';
+                    if (id === null) throw new Error('The security check did not load. Please refresh the page and try again.');
+                    for (let i = 0; i < 20 && !token; i++) await new Promise((go) => setTimeout(go, 250));
+                    if (!token) throw new Error('Please complete the "I\'m human" check above the button, then try again.');
+                    return token;
+                },
+                reset: function() { token = ''; if (id !== null) window.turnstile.reset(id); }
+            };
+        }
+
         function hookForm(form, label, toFields) {
             if (!form) return;
             const result = form.querySelector('.lead-result');
+            const human = hookHumanCheck(form);
             form.addEventListener('submit', async function(e) {
                 e.preventDefault();
                 const raw = new FormData(form);
@@ -1814,8 +1858,11 @@
                 btn.textContent = (files && files.files && files.files.length) ? 'Reading your statement…' : 'Sending…';
                 btn.disabled = true; btn.style.opacity = '0.7';
                 result.className = 'lead-result'; result.textContent = '';
+                let sent = false;
                 try {
-                    const r = await fetch(LEAD_URL, { method: 'POST', body: body });
+                    const token = await human.get();
+                    sent = true;
+                    const r = await fetch(LEAD_URL + (token ? '?human=' + encodeURIComponent(token) : ''), { method: 'POST', body: body });
                     const j = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(j.detail || ('Something went wrong (' + r.status + ').'));
                     let msg = "Thank you! We'll contact you within one business day.";
@@ -1835,6 +1882,7 @@
                     result.className = 'lead-result err';
                     result.textContent = (err && err.message ? err.message : 'That did not go through.') + ' You can also call us at (806) 777-3502.';
                 } finally {
+                    if (sent) human.reset();   // each check works once
                     btn.textContent = text; btn.disabled = false; btn.style.opacity = '1';
                 }
             });
